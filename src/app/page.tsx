@@ -15,6 +15,7 @@ export default function Home() {
     drawCard,
     triggerEpidemic,
     removeCard,
+    forsakenDraw,
     boxSixCard,
     returnBoxSixCard,
     undo,
@@ -56,6 +57,7 @@ export default function Home() {
           onDrawCard={drawCard}
           onEpidemic={triggerEpidemic}
           onRemoveCard={removeCard}
+          onForsakenDraw={forsakenDraw}
           onBoxSixCard={boxSixCard}
           onReturnBoxSixCard={returnBoxSixCard}
           onUndo={undo}

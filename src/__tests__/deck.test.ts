@@ -1,6 +1,7 @@
 import {
   createInitialDeck,
   drawCard,
+  drawForsakenCard,
   epidemic,
   removeCard,
   addCardToBoxSix,
@@ -11,6 +12,7 @@ import {
   getSectionRemainingCount,
   getCityCountInSection,
   getBottomSectionCities,
+  getBottomSectionCitiesExcluding,
   getDrawableCities,
   getTotalCardsInDeck,
 } from "../lib/deck";
@@ -562,6 +564,100 @@ describe("box six", () => {
     state = undoLastAction(state);
     expect(state.sections).toHaveLength(0);
     expect(state.boxSixCards).toEqual(["a"]);
+  });
+});
+
+describe("forsaken cities", () => {
+  const forsakenConfig: CampaignConfig = {
+    cities: testConfig.cities.map((c) =>
+      c.id === "new-york" ? { ...c, forsaken: true } : c
+    ),
+    cardsPerCity: {},
+  };
+
+  it("marks forsaken status in calculateProbabilities", () => {
+    const state = createInitialDeck(forsakenConfig);
+    const probs = calculateProbabilities(state, forsakenConfig);
+    const ny = probs.find((p) => p.cityId === "new-york")!;
+    const wa = probs.find((p) => p.cityId === "washington")!;
+    expect(ny.forsaken).toBe(true);
+    expect(wa.forsaken).toBe(false);
+  });
+
+  it("moves a drawn forsaken card to the game end area instead of discard", () => {
+    let state = createInitialDeck(forsakenConfig);
+    state = drawForsakenCard(state, "new-york");
+
+    expect(state.gameEndCards).toEqual(["new-york"]);
+    expect(state.discardPile).toHaveLength(0);
+    expect(getTotalCardsInDeck(state)).toBe(26);
+  });
+
+  it("does nothing if the forsaken city has no cards left in the deck", () => {
+    const state = createInitialDeck(forsakenConfig);
+    const empty = { ...state, sections: [] };
+    const next = drawForsakenCard(empty, "new-york");
+    expect(next).toBe(empty);
+  });
+
+  it("undoes a forsaken draw", () => {
+    let state = createInitialDeck(forsakenConfig);
+    state = drawForsakenCard(state, "new-york");
+    state = undoLastAction(state);
+
+    expect(state.gameEndCards).toHaveLength(0);
+    expect(getTotalCardsInDeck(state)).toBe(27);
+    expect(getCityCountInSection(state.sections[0], "new-york")).toBe(3);
+  });
+
+  it("excludes cities from getBottomSectionCitiesExcluding", () => {
+    const state = createInitialDeck(testConfig);
+    const all = getBottomSectionCities(state);
+    const filtered = getBottomSectionCitiesExcluding(state, [
+      "new-york",
+      "new-york",
+      "new-york",
+    ]);
+    expect(all).toContain("new-york");
+    expect(filtered).not.toContain("new-york");
+  });
+
+  it("sets aside forsaken bottom cards during an epidemic and infects the real one", () => {
+    let state = createInitialDeck(forsakenConfig);
+    state = epidemic(state, "washington", [], ["new-york"]);
+
+    expect(state.gameEndCards).toEqual(["new-york"]);
+    expect(state.discardPile).toHaveLength(0);
+    expect(state.epidemicCount).toBe(1);
+
+    const topSection = state.sections[0];
+    expect(getCityCountInSection(topSection, "washington")).toBe(1);
+  });
+
+  it("undoes an epidemic with forsaken bottom cards", () => {
+    let state = createInitialDeck(forsakenConfig);
+    const before = state;
+    state = epidemic(state, "washington", [], ["new-york"]);
+    state = undoLastAction(state);
+
+    expect(state.gameEndCards).toHaveLength(0);
+    expect(state.epidemicCount).toBe(0);
+    expect(state.discardPile).toEqual(before.discardPile);
+    expect(getTotalCardsInDeck(state)).toBe(getTotalCardsInDeck(before));
+  });
+
+  it("resets gameEndCards for a fresh game", () => {
+    const state = createInitialDeck(forsakenConfig);
+    expect(state.gameEndCards).toEqual([]);
+  });
+
+  it("normalizes an old save missing gameEndCards", () => {
+    const state = createInitialDeck(testConfig);
+    const oldSave = { ...state } as Partial<typeof state>;
+    delete oldSave.gameEndCards;
+
+    const normalized = normalizeGameState(oldSave as typeof state);
+    expect(normalized.gameEndCards).toEqual([]);
   });
 });
 

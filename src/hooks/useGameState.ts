@@ -5,6 +5,7 @@ import { useLocalStorage } from "./useLocalStorage";
 import {
   createInitialDeck,
   drawCard,
+  drawForsakenCard,
   epidemic,
   removeCard,
   addCardToBoxSix,
@@ -67,10 +68,26 @@ export function useGameState() {
   );
 
   const handleEpidemic = useCallback(
-    (bottomCardCityId: string, cardsToRemove: string[] = []) => {
+    (
+      bottomCardCityId: string,
+      cardsToRemove: string[] = [],
+      forsakenBottomCityIds: string[] = []
+    ) => {
       setGameState((prev) =>
-        epidemic(normalizeGameState(prev), bottomCardCityId, cardsToRemove)
+        epidemic(
+          normalizeGameState(prev),
+          bottomCardCityId,
+          cardsToRemove,
+          forsakenBottomCityIds
+        )
       );
+    },
+    [setGameState]
+  );
+
+  const handleForsakenDraw = useCallback(
+    (cityId: string) => {
+      setGameState((prev) => drawForsakenCard(normalizeGameState(prev), cityId));
     },
     [setGameState]
   );
@@ -126,6 +143,7 @@ export function useGameState() {
     drawCard: handleDrawCard,
     triggerEpidemic: handleEpidemic,
     removeCard: handleRemoveCard,
+    forsakenDraw: handleForsakenDraw,
     boxSixCard: handleBoxSixCard,
     returnBoxSixCard: handleReturnBoxSixCard,
     undo: handleUndo,

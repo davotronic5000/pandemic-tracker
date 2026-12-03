@@ -9,8 +9,12 @@ import {
 import { DEFAULT_CARDS_PER_CITY, getInfectionRate } from "./constants";
 
 export function normalizeGameState(state: GameState): GameState {
-  if (state.boxSixCards) return state;
-  return { ...state, boxSixCards: [] };
+  if (state.boxSixCards && state.gameEndCards) return state;
+  return {
+    ...state,
+    boxSixCards: state.boxSixCards ?? [],
+    gameEndCards: state.gameEndCards ?? [],
+  };
 }
 
 export function createInitialDeck(
@@ -46,6 +50,7 @@ export function createInitialDeck(
     discardPile: [],
     removedCards: [],
     boxSixCards,
+    gameEndCards: [],
     epidemicCount: 0,
     history: [],
   };
@@ -81,7 +86,10 @@ export function getCityCountInSection(
   return remaining.filter((c) => c.cityId === cityId).length;
 }
 
-export function drawCard(state: GameState, cityId: string): GameState {
+function removeCardFromSections(
+  state: GameState,
+  cityId: string
+): { sections: DeckSection[]; sectionId: string } | null {
   let targetSectionIndex = -1;
   for (let i = 0; i < state.sections.length; i++) {
     if (getCityCountInSection(state.sections[i], cityId) > 0) {
@@ -91,7 +99,7 @@ export function drawCard(state: GameState, cityId: string): GameState {
   }
 
   if (targetSectionIndex === -1) {
-    return state;
+    return null;
   }
 
   const targetSection = state.sections[targetSectionIndex];
@@ -107,16 +115,41 @@ export function drawCard(state: GameState, cityId: string): GameState {
     (s) => getSectionRemainingCount(s) > 0
   );
 
+  return { sections: updatedSections, sectionId: targetSection.id };
+}
+
+export function drawCard(state: GameState, cityId: string): GameState {
+  const result = removeCardFromSections(state, cityId);
+  if (!result) return state;
+
   const action: GameAction = {
     type: "DRAW_CARD",
     cityId,
-    sectionId: targetSection.id,
+    sectionId: result.sectionId,
   };
 
   return {
     ...state,
-    sections: updatedSections,
+    sections: result.sections,
     discardPile: [cityId, ...state.discardPile],
+    history: [...state.history, action],
+  };
+}
+
+export function drawForsakenCard(state: GameState, cityId: string): GameState {
+  const result = removeCardFromSections(state, cityId);
+  if (!result) return state;
+
+  const action: GameAction = {
+    type: "FORSAKEN_DRAW",
+    cityId,
+    sectionId: result.sectionId,
+  };
+
+  return {
+    ...state,
+    sections: result.sections,
+    gameEndCards: [...state.gameEndCards, cityId],
     history: [...state.history, action],
   };
 }
@@ -124,12 +157,21 @@ export function drawCard(state: GameState, cityId: string): GameState {
 export function epidemic(
   state: GameState,
   bottomCardCityId: string,
-  cardsToRemove: string[] = []
+  cardsToRemove: string[] = [],
+  forsakenBottomCityIds: string[] = []
 ): GameState {
   const bottomSectionIndex = state.sections.length - 1;
   if (bottomSectionIndex < 0) return state;
 
-  const bottomSection = state.sections[bottomSectionIndex];
+  let bottomSection = state.sections[bottomSectionIndex];
+  for (const cityId of forsakenBottomCityIds) {
+    if (getCityCountInSection(bottomSection, cityId) === 0) return state;
+    bottomSection = {
+      ...bottomSection,
+      drawnFromHere: [...bottomSection.drawnFromHere, cityId],
+    };
+  }
+
   if (getCityCountInSection(bottomSection, bottomCardCityId) === 0) {
     return state;
   }
@@ -174,6 +216,7 @@ export function epidemic(
     newSectionId,
     previousDiscardPile: [...state.discardPile],
     removedCardIds,
+    forsakenBottomCityIds,
   };
 
   return {
@@ -181,6 +224,7 @@ export function epidemic(
     sections: newSections,
     discardPile: [],
     removedCards: [...state.removedCards, ...removedCardIds],
+    gameEndCards: [...state.gameEndCards, ...forsakenBottomCityIds],
     epidemicCount: state.epidemicCount + 1,
     history: [...state.history, action],
   };
@@ -281,6 +325,64 @@ export function returnCardFromBoxSix(
   };
 }
 
+function isSectionRemovalAction(
+  action: GameAction
+): action is
+  | { type: "DRAW_CARD"; cityId: string; sectionId: string }
+  | { type: "FORSAKEN_DRAW"; cityId: string; sectionId: string } {
+  return action.type === "DRAW_CARD" || action.type === "FORSAKEN_DRAW";
+}
+
+function undoSectionRemoval(
+  state: GameState,
+  cityId: string,
+  sectionId: string,
+  newHistory: GameAction[]
+): DeckSection[] {
+  let sectionFound = false;
+  const newSections = state.sections.map((s) => {
+    if (s.id !== sectionId) return s;
+    sectionFound = true;
+    const drawnIdx = s.drawnFromHere.lastIndexOf(cityId);
+    const newDrawn = [...s.drawnFromHere];
+    if (drawnIdx !== -1) newDrawn.splice(drawnIdx, 1);
+    return { ...s, drawnFromHere: newDrawn };
+  });
+
+  if (!sectionFound) {
+    const restoredSection: DeckSection = {
+      id: sectionId,
+      cards: [{ cityId }],
+      drawnFromHere: [],
+    };
+
+    for (let i = 0; i < state.history.length - 1; i++) {
+      const h = state.history[i];
+      if (h.type === "EPIDEMIC" && h.newSectionId === sectionId) {
+        break;
+      }
+      if (isSectionRemovalAction(h) && h.sectionId === sectionId) {
+        restoredSection.cards.push({ cityId: h.cityId });
+      }
+    }
+    for (const h of newHistory) {
+      if (isSectionRemovalAction(h) && h.sectionId === sectionId) {
+        restoredSection.drawnFromHere.push(h.cityId);
+      }
+    }
+
+    const sectionOrder = buildSectionOrder(newHistory);
+    const insertIndex = findSectionInsertIndex(
+      newSections,
+      sectionId,
+      sectionOrder
+    );
+    newSections.splice(insertIndex, 0, restoredSection);
+  }
+
+  return newSections;
+}
+
 export function undoLastAction(state: GameState): GameState {
   if (state.history.length === 0) return state;
 
@@ -294,47 +396,12 @@ export function undoLastAction(state: GameState): GameState {
       const newDiscard = [...state.discardPile];
       if (discardIdx !== -1) newDiscard.splice(discardIdx, 1);
 
-      let sectionFound = false;
-      const newSections = state.sections.map((s) => {
-        if (s.id !== sectionId) return s;
-        sectionFound = true;
-        const drawnIdx = s.drawnFromHere.lastIndexOf(cityId);
-        const newDrawn = [...s.drawnFromHere];
-        if (drawnIdx !== -1) newDrawn.splice(drawnIdx, 1);
-        return { ...s, drawnFromHere: newDrawn };
-      });
-
-      if (!sectionFound) {
-        const restoredSection: DeckSection = {
-          id: sectionId,
-          cards: [{ cityId }],
-          drawnFromHere: [],
-        };
-
-        let insertIndex = 0;
-        for (let i = 0; i < state.history.length - 1; i++) {
-          const h = state.history[i];
-          if (h.type === "EPIDEMIC" && h.newSectionId === sectionId) {
-            break;
-          }
-          if (h.type === "DRAW_CARD" && h.sectionId === sectionId) {
-            restoredSection.cards.push({ cityId: h.cityId });
-          }
-        }
-        for (const h of newHistory) {
-          if (h.type === "DRAW_CARD" && h.sectionId === sectionId) {
-            restoredSection.drawnFromHere.push(h.cityId);
-          }
-        }
-
-        const sectionOrder = buildSectionOrder(newHistory);
-        insertIndex = findSectionInsertIndex(
-          newSections,
-          sectionId,
-          sectionOrder
-        );
-        newSections.splice(insertIndex, 0, restoredSection);
-      }
+      const newSections = undoSectionRemoval(
+        state,
+        cityId,
+        sectionId,
+        newHistory
+      );
 
       return {
         ...state,
@@ -344,19 +411,48 @@ export function undoLastAction(state: GameState): GameState {
       };
     }
 
+    case "FORSAKEN_DRAW": {
+      const { cityId, sectionId } = lastAction;
+      const gameEndIdx = state.gameEndCards.lastIndexOf(cityId);
+      const newGameEnd = [...state.gameEndCards];
+      if (gameEndIdx !== -1) newGameEnd.splice(gameEndIdx, 1);
+
+      const newSections = undoSectionRemoval(
+        state,
+        cityId,
+        sectionId,
+        newHistory
+      );
+
+      return {
+        ...state,
+        sections: newSections,
+        gameEndCards: newGameEnd,
+        history: newHistory,
+      };
+    }
+
     case "EPIDEMIC": {
-      const { bottomCardCityId, newSectionId, previousDiscardPile, removedCardIds } =
-        lastAction;
+      const {
+        bottomCardCityId,
+        newSectionId,
+        previousDiscardPile,
+        removedCardIds,
+        forsakenBottomCityIds = [],
+      } = lastAction;
+
+      const allBottomDraws = [...forsakenBottomCityIds, bottomCardCityId];
 
       const newSections = state.sections
         .filter((s) => s.id !== newSectionId)
         .map((s, _i, arr) => {
           const isBottom = s === arr[arr.length - 1];
           if (!isBottom) return s;
-          const drawnIdx = s.drawnFromHere.lastIndexOf(bottomCardCityId);
-          if (drawnIdx === -1) return s;
           const newDrawn = [...s.drawnFromHere];
-          newDrawn.splice(drawnIdx, 1);
+          for (const cityId of allBottomDraws) {
+            const drawnIdx = newDrawn.lastIndexOf(cityId);
+            if (drawnIdx !== -1) newDrawn.splice(drawnIdx, 1);
+          }
           return { ...s, drawnFromHere: newDrawn };
         });
 
@@ -370,7 +466,7 @@ export function undoLastAction(state: GameState): GameState {
         if (bottomNeedsRestore && newSections.length === 0) {
           const restoredSection: DeckSection = {
             id: "restored-" + crypto.randomUUID(),
-            cards: [{ cityId: bottomCardCityId }],
+            cards: allBottomDraws.map((cityId) => ({ cityId })),
             drawnFromHere: [],
           };
           finalSections.push(restoredSection);
@@ -384,11 +480,18 @@ export function undoLastAction(state: GameState): GameState {
         if (idx !== -1) newRemoved.splice(idx, 1);
       }
 
+      const newGameEnd = [...state.gameEndCards];
+      for (const cityId of forsakenBottomCityIds) {
+        const idx = newGameEnd.lastIndexOf(cityId);
+        if (idx !== -1) newGameEnd.splice(idx, 1);
+      }
+
       return {
         ...state,
         sections: finalSections.length > 0 ? finalSections : newSections,
         discardPile: previousDiscardPile,
         removedCards: newRemoved,
+        gameEndCards: newGameEnd,
         epidemicCount: state.epidemicCount - 1,
         history: newHistory,
       };
@@ -561,6 +664,7 @@ export function calculateProbabilities(
       cityId: city.id,
       name: city.name,
       color: city.color,
+      forsaken: city.forsaken ?? false,
       totalCardsInDeck,
       cardsInDiscard,
       cardsRemoved,
@@ -572,9 +676,20 @@ export function calculateProbabilities(
 }
 
 export function getBottomSectionCities(state: GameState): string[] {
+  return getBottomSectionCitiesExcluding(state, []);
+}
+
+export function getBottomSectionCitiesExcluding(
+  state: GameState,
+  excludedCityIds: string[]
+): string[] {
   if (state.sections.length === 0) return [];
   const bottomSection = state.sections[state.sections.length - 1];
-  const remaining = getRemainingCards(bottomSection);
+  const updatedSection: DeckSection = {
+    ...bottomSection,
+    drawnFromHere: [...bottomSection.drawnFromHere, ...excludedCityIds],
+  };
+  const remaining = getRemainingCards(updatedSection);
   const uniqueCities = [...new Set(remaining.map((c) => c.cityId))];
   return uniqueCities;
 }

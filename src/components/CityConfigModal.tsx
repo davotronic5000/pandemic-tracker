@@ -43,6 +43,12 @@ export function CityConfigModal({
     setCardsPerCity(next);
   };
 
+  const handleToggleForsaken = (id: string) => {
+    setCities(
+      cities.map((c) => (c.id === id ? { ...c, forsaken: !c.forsaken } : c))
+    );
+  };
+
   const handleSave = () => {
     onSave({ cities, cardsPerCity });
     onClose();
@@ -82,13 +88,30 @@ export function CityConfigModal({
                     key={city.id}
                     className={`flex items-center justify-between px-3 py-2 border-l-4 ${config.border} ${config.bg} rounded-r-lg mb-1`}
                   >
-                    <span className={`text-sm font-medium ${config.text}`}>
-                      {city.name}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className={`text-sm font-medium ${config.text}`}>
+                        {city.name}
+                      </span>
+                      {city.forsaken && (
+                        <span className="text-[10px] uppercase tracking-wide font-semibold text-amber-700 border border-amber-400 bg-amber-100 rounded px-1.5 py-0.5">
+                          Forsaken
+                        </span>
+                      )}
+                    </div>
                     <div className="flex items-center gap-2">
                       <span className="text-xs text-gray-500">
                         {cardsPerCity[city.id] ?? DEFAULT_CARDS_PER_CITY} cards
                       </span>
+                      <button
+                        onClick={() => handleToggleForsaken(city.id)}
+                        className={`text-xs px-2 py-1 rounded ${
+                          city.forsaken
+                            ? "bg-green-100 text-green-700 active:bg-green-200"
+                            : "bg-amber-100 text-amber-700 active:bg-amber-200"
+                        }`}
+                      >
+                        {city.forsaken ? "Recover" : "Forsake"}
+                      </button>
                       <button
                         onClick={() => handleRemoveCity(city.id)}
                         className="text-xs px-2 py-1 rounded bg-red-100 text-red-700 active:bg-red-200"

@@ -2,14 +2,18 @@
 
 import { useState } from "react";
 import { GameState, CityColor } from "../lib/types";
-import { getBottomSectionCities } from "../lib/deck";
+import { getBottomSectionCitiesExcluding } from "../lib/deck";
 import { COLOR_CONFIG, COLOR_ORDER } from "../lib/constants";
 import { CampaignConfig } from "../lib/types";
 
 interface EpidemicFlowProps {
   gameState: GameState;
   campaignConfig: CampaignConfig;
-  onEpidemic: (bottomCardCityId: string, cardsToRemove?: string[]) => void;
+  onEpidemic: (
+    bottomCardCityId: string,
+    cardsToRemove?: string[],
+    forsakenBottomCityIds?: string[]
+  ) => void;
   onClose: () => void;
 }
 
@@ -24,8 +28,18 @@ export function EpidemicFlow({
   const [removedIndices, setRemovedIndices] = useState<Set<number>>(
     new Set()
   );
+  const [forsakenBottomCityIds, setForsakenBottomCityIds] = useState<
+    string[]
+  >([]);
 
-  const bottomCityIds = getBottomSectionCities(gameState);
+  const cityLookup = Object.fromEntries(
+    campaignConfig.cities.map((c) => [c.id, c])
+  );
+
+  const bottomCityIds = getBottomSectionCitiesExcluding(
+    gameState,
+    forsakenBottomCityIds
+  );
   const bottomCities = campaignConfig.cities.filter((c) =>
     bottomCityIds.includes(c.id)
   );
@@ -39,14 +53,18 @@ export function EpidemicFlow({
     {} as Record<CityColor, typeof bottomCities>
   );
 
-  const cityLookup = Object.fromEntries(
-    campaignConfig.cities.map((c) => [c.id, c])
-  );
-
   const handleSelect = (cityId: string) => {
+    if (cityLookup[cityId]?.forsaken) {
+      setForsakenBottomCityIds((prev) => [...prev, cityId]);
+      return;
+    }
     setSelectedCity(cityId);
     setRemovedIndices(new Set());
     setStep("review");
+  };
+
+  const handleUnforsake = (index: number) => {
+    setForsakenBottomCityIds((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleBack = () => {
@@ -76,7 +94,7 @@ export function EpidemicFlow({
       const cardsToRemove = pileToShuffle.filter((_, i) =>
         removedIndices.has(i)
       );
-      onEpidemic(selectedCity, cardsToRemove);
+      onEpidemic(selectedCity, cardsToRemove, forsakenBottomCityIds);
       onClose();
     }
   };
@@ -170,7 +188,9 @@ export function EpidemicFlow({
               ☣ Epidemic — Bottom Card
             </h2>
             <p className="text-sm text-gray-500">
-              Select the card drawn from the bottom of the infection deck
+              {forsakenBottomCityIds.length > 0
+                ? "Select the next card drawn from the bottom of the infection deck"
+                : "Select the card drawn from the bottom of the infection deck"}
             </p>
           </div>
           <button
@@ -180,6 +200,35 @@ export function EpidemicFlow({
             ✕
           </button>
         </div>
+
+        {forsakenBottomCityIds.length > 0 && (
+          <div className="px-4 pt-3 flex flex-col gap-1">
+            <p className="text-xs text-purple-700">
+              Forsaken — set aside to the Game End Area, drawing again:
+            </p>
+            {forsakenBottomCityIds.map((cityId, index) => {
+              const city = cityLookup[cityId];
+              if (!city) return null;
+              const config = COLOR_CONFIG[city.color];
+              return (
+                <div
+                  key={`${cityId}-${index}`}
+                  className={`flex items-center justify-between px-3 py-1.5 border-l-4 ${config.border} bg-purple-50 rounded-r-lg`}
+                >
+                  <span className={`text-sm ${config.text}`}>
+                    {city.name}
+                  </span>
+                  <button
+                    onClick={() => handleUnforsake(index)}
+                    className="text-xs px-2 py-1 rounded bg-gray-200 text-gray-700 active:bg-gray-300"
+                  >
+                    Undo
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         <div className="flex-1 overflow-y-auto p-4">
           {COLOR_ORDER.filter((c) => grouped[c]).map((color) => {
@@ -195,11 +244,16 @@ export function EpidemicFlow({
                   <button
                     key={city.id}
                     onClick={() => handleSelect(city.id)}
-                    className={`w-full flex items-center px-4 py-3 min-h-14 border-l-4 ${config.border} ${config.bg} rounded-r-lg mb-1 active:brightness-90 transition-colors`}
+                    className={`w-full flex items-center justify-between px-4 py-3 min-h-14 border-l-4 ${config.border} ${config.bg} rounded-r-lg mb-1 active:brightness-90 transition-colors`}
                   >
                     <span className={`font-medium ${config.text}`}>
                       {city.name}
                     </span>
+                    {city.forsaken && (
+                      <span className="text-[10px] uppercase tracking-wide font-semibold text-amber-700 border border-amber-400 bg-amber-100 rounded px-1.5 py-0.5">
+                        Forsaken
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>

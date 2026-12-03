@@ -82,9 +82,16 @@ export function DrawCardModal({
                           : "active:brightness-90"
                       }`}
                     >
-                      <span className={`font-medium ${config.text}`}>
-                        {city.name}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className={`font-medium ${config.text}`}>
+                          {city.name}
+                        </span>
+                        {city.forsaken && (
+                          <span className="text-[10px] uppercase tracking-wide font-semibold text-amber-700 border border-amber-400 bg-amber-100 rounded px-1.5 py-0.5">
+                            Forsaken
+                          </span>
+                        )}
+                      </div>
                       <div className="flex items-center gap-3">
                         <span className="text-sm text-gray-500">
                           {city.totalCardsInDeck} in deck

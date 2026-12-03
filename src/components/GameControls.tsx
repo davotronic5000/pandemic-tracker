@@ -8,6 +8,7 @@ import { EpidemicFlow } from "./EpidemicFlow";
 import { DiscardPile } from "./DiscardPile";
 import { RemovedCards } from "./RemovedCards";
 import { BoxSixCards } from "./BoxSixCards";
+import { GameEndCards } from "./GameEndCards";
 import { NewGameDialog } from "./NewGameDialog";
 import { CityConfigModal } from "./CityConfigModal";
 import { getTotalCardsInDeck } from "../lib/deck";
@@ -21,8 +22,13 @@ interface GameControlsProps {
   canUndo: boolean;
   lastAction: GameAction | null;
   onDrawCard: (cityId: string) => void;
-  onEpidemic: (bottomCardCityId: string, cardsToRemove?: string[]) => void;
+  onEpidemic: (
+    bottomCardCityId: string,
+    cardsToRemove?: string[],
+    forsakenBottomCityIds?: string[]
+  ) => void;
   onRemoveCard: (cityId: string) => void;
+  onForsakenDraw: (cityId: string) => void;
   onBoxSixCard: (cityId: string) => void;
   onReturnBoxSixCard: (cityId: string, destination: "discard" | "deck") => void;
   onUndo: () => void;
@@ -40,6 +46,7 @@ export function GameControls({
   onDrawCard,
   onEpidemic,
   onRemoveCard,
+  onForsakenDraw,
   onBoxSixCard,
   onReturnBoxSixCard,
   onUndo,
@@ -56,7 +63,16 @@ export function GameControls({
 
   const totalCards = getTotalCardsInDeck(gameState);
 
+  const isForsaken = (cityId: string): boolean =>
+    campaignConfig.cities.find((c) => c.id === cityId)?.forsaken ?? false;
+
   const handleDraw = (cityId: string) => {
+    if (isForsaken(cityId)) {
+      // Set aside to the Game End Area; doesn't count towards this turn's
+      // draws, so the modal stays open for a replacement draw.
+      onForsakenDraw(cityId);
+      return;
+    }
     onDrawCard(cityId);
     const newDrawn = cardsDrawnThisTurn + 1;
     if (newDrawn >= infectionRate) {
@@ -68,6 +84,10 @@ export function GameControls({
   };
 
   const handleInitialSetupDraw = (cityId: string) => {
+    if (isForsaken(cityId)) {
+      onForsakenDraw(cityId);
+      return;
+    }
     onDrawCard(cityId);
     const newDrawn = initialSetupDrawn + 1;
     if (newDrawn >= INITIAL_SETUP_DRAW_COUNT) {
@@ -106,6 +126,12 @@ export function GameControls({
           (c) => c.id === lastAction.cityId
         );
         return `Undo: Returned ${city?.name ?? lastAction.cityId}`;
+      }
+      case "FORSAKEN_DRAW": {
+        const city = campaignConfig.cities.find(
+          (c) => c.id === lastAction.cityId
+        );
+        return `Undo: Forsook ${city?.name ?? lastAction.cityId}`;
       }
       default:
         return "Undo";
@@ -167,6 +193,11 @@ export function GameControls({
         boxSixCards={gameState.boxSixCards}
         campaignConfig={campaignConfig}
         onReturnCard={onReturnBoxSixCard}
+      />
+
+      <GameEndCards
+        gameEndCards={gameState.gameEndCards}
+        campaignConfig={campaignConfig}
       />
 
       <RemovedCards

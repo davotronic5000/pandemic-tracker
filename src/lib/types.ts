@@ -4,6 +4,7 @@ export interface CityDefinition {
   id: string;
   name: string;
   color: CityColor;
+  forsaken?: boolean;
 }
 
 export interface CityCardEntry {
@@ -21,6 +22,7 @@ export interface GameState {
   discardPile: string[];
   removedCards: string[];
   boxSixCards: string[];
+  gameEndCards: string[];
   epidemicCount: number;
   history: GameAction[];
 }
@@ -38,6 +40,7 @@ export type GameAction =
       newSectionId: string;
       previousDiscardPile: string[];
       removedCardIds: string[];
+      forsakenBottomCityIds?: string[];
     }
   | { type: "REMOVE_CARD"; cityId: string }
   | { type: "BOX_SIX_ADD"; cityId: string }
@@ -47,12 +50,14 @@ export type GameAction =
       destination: "discard" | "deck";
       sectionId?: string;
       addedNewSection?: boolean;
-    };
+    }
+  | { type: "FORSAKEN_DRAW"; cityId: string; sectionId: string };
 
 export interface CityProbability {
   cityId: string;
   name: string;
   color: CityColor;
+  forsaken: boolean;
   totalCardsInDeck: number;
   cardsInDiscard: number;
   cardsRemoved: number;

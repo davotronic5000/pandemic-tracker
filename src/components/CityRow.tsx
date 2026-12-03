@@ -30,6 +30,11 @@ export function CityRow({ city, totalCards, sectionCount }: CityRowProps) {
         <span className={`font-medium ${config.text} truncate`}>
           {city.name}
         </span>
+        {city.forsaken && (
+          <span className="shrink-0 text-[10px] uppercase tracking-wide font-semibold text-amber-700 border border-amber-400 bg-amber-100 rounded px-1.5 py-0.5">
+            Forsaken
+          </span>
+        )}
       </div>
 
       <div className="flex items-center gap-1.5 shrink-0">
