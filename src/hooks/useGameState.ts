@@ -102,9 +102,12 @@ export function useGameState() {
     setGameState((prev) => undoLastAction(normalizeGameState(prev)));
   }, [setGameState]);
 
-  const handleNewGame = useCallback(() => {
-    setGameState(createInitialDeck(campaignConfig));
-  }, [setGameState, campaignConfig]);
+  const handleNewGame = useCallback(
+    (initialBoxSixCards: string[] = []) => {
+      setGameState(createInitialDeck(campaignConfig, initialBoxSixCards));
+    },
+    [setGameState, campaignConfig]
+  );
 
   const canUndo = gameState.history.length > 0;
 

@@ -26,7 +26,7 @@ interface GameControlsProps {
   onBoxSixCard: (cityId: string) => void;
   onReturnBoxSixCard: (cityId: string, destination: "discard" | "deck") => void;
   onUndo: () => void;
-  onNewGame: () => void;
+  onNewGame: (initialBoxSixCards?: string[]) => void;
   onSaveCampaign: (config: CampaignConfig) => void;
 }
 
@@ -225,8 +225,9 @@ export function GameControls({
 
       {showNewGame && (
         <NewGameDialog
-          onConfirm={() => {
-            onNewGame();
+          campaignConfig={campaignConfig}
+          onConfirm={(initialBoxSixCards) => {
+            onNewGame(initialBoxSixCards);
             setInitialSetupDrawn(0);
             setShowInitialSetup(true);
           }}

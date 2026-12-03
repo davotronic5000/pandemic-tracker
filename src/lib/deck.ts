@@ -13,11 +13,24 @@ export function normalizeGameState(state: GameState): GameState {
   return { ...state, boxSixCards: [] };
 }
 
-export function createInitialDeck(config: CampaignConfig): GameState {
+export function createInitialDeck(
+  config: CampaignConfig,
+  initialBoxSixCards: string[] = []
+): GameState {
+  const boxSixCounts: Record<string, number> = {};
+  for (const cityId of initialBoxSixCards) {
+    boxSixCounts[cityId] = (boxSixCounts[cityId] ?? 0) + 1;
+  }
+
   const cards: CityCardEntry[] = [];
+  const boxSixCards: string[] = [];
   for (const city of config.cities) {
-    const count = config.cardsPerCity[city.id] ?? DEFAULT_CARDS_PER_CITY;
-    for (let i = 0; i < count; i++) {
+    const total = config.cardsPerCity[city.id] ?? DEFAULT_CARDS_PER_CITY;
+    const boxed = Math.min(boxSixCounts[city.id] ?? 0, total);
+    for (let i = 0; i < boxed; i++) {
+      boxSixCards.push(city.id);
+    }
+    for (let i = 0; i < total - boxed; i++) {
       cards.push({ cityId: city.id });
     }
   }
@@ -32,7 +45,7 @@ export function createInitialDeck(config: CampaignConfig): GameState {
     ],
     discardPile: [],
     removedCards: [],
-    boxSixCards: [],
+    boxSixCards,
     epidemicCount: 0,
     history: [],
   };

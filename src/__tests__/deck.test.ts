@@ -71,6 +71,42 @@ describe("createInitialDeck", () => {
     const state = createInitialDeck(config);
     expect(state.sections[0].cards).toHaveLength(5);
   });
+
+  it("seeds Box 6 with pre-existing cards, removing them from the fresh deck", () => {
+    const state = createInitialDeck(testConfig, [
+      "new-york",
+      "new-york",
+      "london",
+    ]);
+
+    expect(state.boxSixCards).toEqual(["new-york", "new-york", "london"]);
+    expect(getTotalCardsInDeck(state)).toBe(24);
+
+    const nyCards = state.sections[0].cards.filter(
+      (c) => c.cityId === "new-york"
+    );
+    expect(nyCards).toHaveLength(1);
+    const londonCards = state.sections[0].cards.filter(
+      (c) => c.cityId === "london"
+    );
+    expect(londonCards).toHaveLength(2);
+  });
+
+  it("clamps seeded Box 6 cards to the available count per city", () => {
+    const config: CampaignConfig = {
+      cities: [{ id: "test-city", name: "Test City", color: "red" }],
+      cardsPerCity: { "test-city": 2 },
+    };
+    const state = createInitialDeck(config, [
+      "test-city",
+      "test-city",
+      "test-city",
+      "test-city",
+    ]);
+
+    expect(state.boxSixCards).toEqual(["test-city", "test-city"]);
+    expect(state.sections[0].cards).toHaveLength(0);
+  });
 });
 
 describe("drawCard", () => {
