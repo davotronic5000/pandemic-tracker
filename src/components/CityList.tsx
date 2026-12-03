@@ -31,6 +31,35 @@ export function CityList({ probabilities }: CityListProps) {
 
   return (
     <div className="flex flex-col gap-4 p-4 overflow-y-auto">
+      <div className="flex items-center justify-between px-3 border-l-4 border-transparent">
+        <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">
+          City
+        </span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {Array.from({ length: sectionCount }, (_, i) => (
+            <span
+              key={i}
+              className="inline-flex items-center justify-center h-6 w-12 text-[10px] font-semibold text-gray-400 uppercase tracking-wide text-center"
+              title={`Cards known to be in deck section ${i + 1} (a shuffled block of the deck; section 1 is drawn first)`}
+            >
+              Sect {i + 1}
+            </span>
+          ))}
+          <span
+            className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide w-10 text-right"
+            title="Cards left in the deck, out of total copies currently in play"
+          >
+            In deck
+          </span>
+          <span
+            className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide w-14 text-right"
+            title="Chance this city is infected by the next infection draw"
+          >
+            Chance
+          </span>
+        </div>
+      </div>
+
       {COLOR_ORDER.filter((c) => grouped[c]).map((color) => {
         const config = COLOR_CONFIG[color];
         const cities = grouped[color];
