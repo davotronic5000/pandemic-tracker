@@ -12,6 +12,7 @@ import {
   undoLastAction,
   calculateProbabilities,
   getTotalCardsInDeck,
+  normalizeGameState,
 } from "../lib/deck";
 import { getInfectionRate, STORAGE_KEY_GAME, STORAGE_KEY_CAMPAIGN, DEFAULT_CITIES, DEFAULT_CARDS_PER_CITY } from "../lib/constants";
 import { CampaignConfig, CityProbability, GameState } from "../lib/types";
@@ -29,9 +30,16 @@ export function useGameState() {
     defaultCampaign
   );
 
-  const [gameState, setGameState, gameHydrated] = useLocalStorage<GameState>(
+  const [rawGameState, setGameState, gameHydrated] = useLocalStorage<GameState>(
     STORAGE_KEY_GAME,
     createInitialDeck(defaultCampaign)
+  );
+
+  // Saves made before Box 6 was added lack `boxSixCards`; patch it in so old
+  // saves don't crash on load.
+  const gameState = useMemo(
+    () => normalizeGameState(rawGameState),
+    [rawGameState]
   );
 
   const hydrated = campaignHydrated && gameHydrated;
@@ -53,41 +61,45 @@ export function useGameState() {
 
   const handleDrawCard = useCallback(
     (cityId: string) => {
-      setGameState((prev) => drawCard(prev, cityId));
+      setGameState((prev) => drawCard(normalizeGameState(prev), cityId));
     },
     [setGameState]
   );
 
   const handleEpidemic = useCallback(
     (bottomCardCityId: string, cardsToRemove: string[] = []) => {
-      setGameState((prev) => epidemic(prev, bottomCardCityId, cardsToRemove));
+      setGameState((prev) =>
+        epidemic(normalizeGameState(prev), bottomCardCityId, cardsToRemove)
+      );
     },
     [setGameState]
   );
 
   const handleRemoveCard = useCallback(
     (cityId: string) => {
-      setGameState((prev) => removeCard(prev, cityId));
+      setGameState((prev) => removeCard(normalizeGameState(prev), cityId));
     },
     [setGameState]
   );
 
   const handleBoxSixCard = useCallback(
     (cityId: string) => {
-      setGameState((prev) => addCardToBoxSix(prev, cityId));
+      setGameState((prev) => addCardToBoxSix(normalizeGameState(prev), cityId));
     },
     [setGameState]
   );
 
   const handleReturnBoxSixCard = useCallback(
     (cityId: string, destination: "discard" | "deck") => {
-      setGameState((prev) => returnCardFromBoxSix(prev, cityId, destination));
+      setGameState((prev) =>
+        returnCardFromBoxSix(normalizeGameState(prev), cityId, destination)
+      );
     },
     [setGameState]
   );
 
   const handleUndo = useCallback(() => {
-    setGameState((prev) => undoLastAction(prev));
+    setGameState((prev) => undoLastAction(normalizeGameState(prev)));
   }, [setGameState]);
 
   const handleNewGame = useCallback(() => {

@@ -8,6 +8,11 @@ import {
 } from "./types";
 import { DEFAULT_CARDS_PER_CITY, getInfectionRate } from "./constants";
 
+export function normalizeGameState(state: GameState): GameState {
+  if (state.boxSixCards) return state;
+  return { ...state, boxSixCards: [] };
+}
+
 export function createInitialDeck(config: CampaignConfig): GameState {
   const cards: CityCardEntry[] = [];
   for (const city of config.cities) {

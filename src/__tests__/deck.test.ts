@@ -5,6 +5,7 @@ import {
   removeCard,
   addCardToBoxSix,
   returnCardFromBoxSix,
+  normalizeGameState,
   undoLastAction,
   calculateProbabilities,
   getSectionRemainingCount,
@@ -390,6 +391,22 @@ describe("calculateProbabilities", () => {
     const probs = calculateProbabilities(state, config);
     const aProb = probs.find((p) => p.cityId === "a")!;
     expect(aProb.probability).toBe(1);
+  });
+});
+
+describe("normalizeGameState", () => {
+  it("patches boxSixCards onto a save made before Box 6 existed", () => {
+    const state = createInitialDeck(testConfig);
+    const oldSave = { ...state } as Partial<typeof state>;
+    delete oldSave.boxSixCards;
+
+    const normalized = normalizeGameState(oldSave as typeof state);
+    expect(normalized.boxSixCards).toEqual([]);
+  });
+
+  it("leaves an already-current state untouched", () => {
+    const state = createInitialDeck(testConfig);
+    expect(normalizeGameState(state)).toBe(state);
   });
 });
 
