@@ -5,11 +5,10 @@ import { COLOR_CONFIG } from "../lib/constants";
 
 interface CityRowProps {
   city: CityProbability;
-  totalCards: number;
   sectionCount: number;
 }
 
-export function CityRow({ city, totalCards, sectionCount }: CityRowProps) {
+export function CityRow({ city, sectionCount }: CityRowProps) {
   const config = COLOR_CONFIG[city.color];
   const probPercent = (city.probability * 100).toFixed(1);
 
@@ -61,7 +60,7 @@ export function CityRow({ city, totalCards, sectionCount }: CityRowProps) {
         })}
 
         <span className="text-sm text-gray-600 w-10 text-right">
-          {city.totalCardsInDeck}/{totalCards}
+          {city.totalCardsInDeck}/{city.totalCopies}
         </span>
 
         <span

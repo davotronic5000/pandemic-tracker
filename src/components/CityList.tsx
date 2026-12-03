@@ -63,12 +63,6 @@ export function CityList({ probabilities }: CityListProps) {
       {COLOR_ORDER.filter((c) => grouped[c]).map((color) => {
         const config = COLOR_CONFIG[color];
         const cities = grouped[color];
-        const totalCards = (cities[0]?.totalCardsInDeck ?? 0) > 0
-          ? cities.reduce((sum, c) => {
-              const perCity = (c.totalCardsInDeck + c.cardsInDiscard + c.cardsRemoved);
-              return Math.max(sum, perCity);
-            }, 0)
-          : 3;
 
         return (
           <div key={color}>
@@ -79,12 +73,7 @@ export function CityList({ probabilities }: CityListProps) {
             </h3>
             <div className="flex flex-col">
               {cities.map((city) => (
-                <CityRow
-                  key={city.cityId}
-                  city={city}
-                  totalCards={totalCards}
-                  sectionCount={sectionCount}
-                />
+                <CityRow key={city.cityId} city={city} sectionCount={sectionCount} />
               ))}
             </div>
           </div>

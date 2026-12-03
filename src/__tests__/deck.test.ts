@@ -351,11 +351,31 @@ describe("calculateProbabilities", () => {
 
     const nyProb = probs.find((p) => p.cityId === "new-york")!;
     expect(nyProb.totalCardsInDeck).toBe(3);
+    expect(nyProb.totalCopies).toBe(3);
     expect(nyProb.sectionIndex).toBe(0);
 
     // P(drawing at least one NY) = 1 - C(24,2)/C(27,2)
     const expected = 1 - binom(24, 2) / binom(27, 2);
     expect(nyProb.probability).toBeCloseTo(expected, 10);
+  });
+
+  it("reports totalCopies per city, not the color group's max", () => {
+    const config: CampaignConfig = {
+      cities: [
+        { id: "a", name: "A", color: "blue" },
+        { id: "b", name: "B", color: "blue" },
+      ],
+      cardsPerCity: { a: 2, b: 5 },
+    };
+    const state = createInitialDeck(config);
+    const probs = calculateProbabilities(state, config);
+
+    const aProb = probs.find((p) => p.cityId === "a")!;
+    const bProb = probs.find((p) => p.cityId === "b")!;
+    expect(aProb.totalCopies).toBe(2);
+    expect(aProb.totalCardsInDeck).toBe(2);
+    expect(bProb.totalCopies).toBe(5);
+    expect(bProb.totalCardsInDeck).toBe(5);
   });
 
   it("shows 0 probability for cities not in deck", () => {

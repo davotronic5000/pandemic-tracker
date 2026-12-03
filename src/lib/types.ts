@@ -58,6 +58,7 @@ export interface CityProbability {
   name: string;
   color: CityColor;
   forsaken: boolean;
+  totalCopies: number;
   totalCardsInDeck: number;
   cardsInDiscard: number;
   cardsRemoved: number;

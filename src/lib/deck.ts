@@ -665,6 +665,7 @@ export function calculateProbabilities(
       name: city.name,
       color: city.color,
       forsaken: city.forsaken ?? false,
+      totalCopies: config.cardsPerCity[city.id] ?? DEFAULT_CARDS_PER_CITY,
       totalCardsInDeck,
       cardsInDiscard,
       cardsRemoved,
