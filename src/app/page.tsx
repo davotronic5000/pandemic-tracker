@@ -15,6 +15,8 @@ export default function Home() {
     drawCard,
     triggerEpidemic,
     removeCard,
+    boxSixCard,
+    returnBoxSixCard,
     undo,
     newGame,
     canUndo,
@@ -54,6 +56,8 @@ export default function Home() {
           onDrawCard={drawCard}
           onEpidemic={triggerEpidemic}
           onRemoveCard={removeCard}
+          onBoxSixCard={boxSixCard}
+          onReturnBoxSixCard={returnBoxSixCard}
           onUndo={undo}
           onNewGame={newGame}
           onSaveCampaign={setCampaignConfig}

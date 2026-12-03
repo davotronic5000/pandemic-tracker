@@ -20,6 +20,7 @@ export interface GameState {
   sections: DeckSection[];
   discardPile: string[];
   removedCards: string[];
+  boxSixCards: string[];
   epidemicCount: number;
   history: GameAction[];
 }
@@ -38,7 +39,15 @@ export type GameAction =
       previousDiscardPile: string[];
       removedCardIds: string[];
     }
-  | { type: "REMOVE_CARD"; cityId: string };
+  | { type: "REMOVE_CARD"; cityId: string }
+  | { type: "BOX_SIX_ADD"; cityId: string }
+  | {
+      type: "BOX_SIX_RETURN";
+      cityId: string;
+      destination: "discard" | "deck";
+      sectionId?: string;
+      addedNewSection?: boolean;
+    };
 
 export interface CityProbability {
   cityId: string;

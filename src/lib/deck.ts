@@ -27,6 +27,7 @@ export function createInitialDeck(config: CampaignConfig): GameState {
     ],
     discardPile: [],
     removedCards: [],
+    boxSixCards: [],
     epidemicCount: 0,
     history: [],
   };
@@ -184,6 +185,84 @@ export function removeCard(state: GameState, cityId: string): GameState {
   };
 }
 
+export function addCardToBoxSix(state: GameState, cityId: string): GameState {
+  const idx = state.discardPile.indexOf(cityId);
+  if (idx === -1) return state;
+
+  const newDiscard = [...state.discardPile];
+  newDiscard.splice(idx, 1);
+
+  const action: GameAction = { type: "BOX_SIX_ADD", cityId };
+
+  return {
+    ...state,
+    discardPile: newDiscard,
+    boxSixCards: [...state.boxSixCards, cityId],
+    history: [...state.history, action],
+  };
+}
+
+export function returnCardFromBoxSix(
+  state: GameState,
+  cityId: string,
+  destination: "discard" | "deck"
+): GameState {
+  const idx = state.boxSixCards.indexOf(cityId);
+  if (idx === -1) return state;
+
+  const newBoxSix = [...state.boxSixCards];
+  newBoxSix.splice(idx, 1);
+
+  if (destination === "discard") {
+    const action: GameAction = {
+      type: "BOX_SIX_RETURN",
+      cityId,
+      destination,
+    };
+
+    return {
+      ...state,
+      boxSixCards: newBoxSix,
+      discardPile: [cityId, ...state.discardPile],
+      history: [...state.history, action],
+    };
+  }
+
+  const addedNewSection = state.sections.length === 0;
+  let sectionId: string;
+  let newSections: DeckSection[];
+
+  if (addedNewSection) {
+    const newSection: DeckSection = {
+      id: crypto.randomUUID(),
+      cards: [{ cityId }],
+      drawnFromHere: [],
+    };
+    sectionId = newSection.id;
+    newSections = [newSection];
+  } else {
+    sectionId = state.sections[0].id;
+    newSections = state.sections.map((s, i) =>
+      i === 0 ? { ...s, cards: [...s.cards, { cityId }] } : s
+    );
+  }
+
+  const action: GameAction = {
+    type: "BOX_SIX_RETURN",
+    cityId,
+    destination,
+    sectionId,
+    addedNewSection,
+  };
+
+  return {
+    ...state,
+    boxSixCards: newBoxSix,
+    sections: newSections,
+    history: [...state.history, action],
+  };
+}
+
 export function undoLastAction(state: GameState): GameState {
   if (state.history.length === 0) return state;
 
@@ -307,6 +386,56 @@ export function undoLastAction(state: GameState): GameState {
         ...state,
         discardPile: [...state.discardPile, cityId],
         removedCards: newRemoved,
+        history: newHistory,
+      };
+    }
+
+    case "BOX_SIX_ADD": {
+      const { cityId } = lastAction;
+      const boxIdx = state.boxSixCards.lastIndexOf(cityId);
+      const newBoxSix = [...state.boxSixCards];
+      if (boxIdx !== -1) newBoxSix.splice(boxIdx, 1);
+
+      return {
+        ...state,
+        boxSixCards: newBoxSix,
+        discardPile: [...state.discardPile, cityId],
+        history: newHistory,
+      };
+    }
+
+    case "BOX_SIX_RETURN": {
+      const { cityId, destination } = lastAction;
+
+      if (destination === "discard") {
+        const discardIdx = state.discardPile.indexOf(cityId);
+        const newDiscard = [...state.discardPile];
+        if (discardIdx !== -1) newDiscard.splice(discardIdx, 1);
+
+        return {
+          ...state,
+          discardPile: newDiscard,
+          boxSixCards: [...state.boxSixCards, cityId],
+          history: newHistory,
+        };
+      }
+
+      const { sectionId, addedNewSection } = lastAction;
+      const newSections = addedNewSection
+        ? state.sections.filter((s) => s.id !== sectionId)
+        : state.sections.map((s) => {
+            if (s.id !== sectionId) return s;
+            const cardIdx = s.cards.findIndex((c) => c.cityId === cityId);
+            if (cardIdx === -1) return s;
+            const newCards = [...s.cards];
+            newCards.splice(cardIdx, 1);
+            return { ...s, cards: newCards };
+          });
+
+      return {
+        ...state,
+        sections: newSections,
+        boxSixCards: [...state.boxSixCards, cityId],
         history: newHistory,
       };
     }

@@ -8,12 +8,14 @@ interface DiscardPileProps {
   discardPile: string[];
   campaignConfig: CampaignConfig;
   onRemoveCard: (cityId: string) => void;
+  onBoxSixCard: (cityId: string) => void;
 }
 
 export function DiscardPile({
   discardPile,
   campaignConfig,
   onRemoveCard,
+  onBoxSixCard,
 }: DiscardPileProps) {
   const [expanded, setExpanded] = useState(false);
 
@@ -48,13 +50,22 @@ export function DiscardPile({
                   className={`flex items-center justify-between px-3 py-2 border-l-4 ${config.border} ${config.bg} rounded-r-lg`}
                 >
                   <span className={`text-sm ${config.text}`}>{city.name}</span>
-                  <button
-                    onClick={() => onRemoveCard(cityId)}
-                    className="text-xs px-2 py-1 rounded bg-gray-300 text-gray-700 active:bg-gray-400"
-                    title="Remove from game"
-                  >
-                    Remove
-                  </button>
+                  <div className="flex gap-1">
+                    <button
+                      onClick={() => onBoxSixCard(cityId)}
+                      className="text-xs px-2 py-1 rounded bg-amber-200 text-amber-800 active:bg-amber-300"
+                      title="Put in Box 6"
+                    >
+                      Box 6
+                    </button>
+                    <button
+                      onClick={() => onRemoveCard(cityId)}
+                      className="text-xs px-2 py-1 rounded bg-gray-300 text-gray-700 active:bg-gray-400"
+                      title="Remove from game"
+                    >
+                      Remove
+                    </button>
+                  </div>
                 </div>
               );
             })

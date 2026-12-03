@@ -7,6 +7,7 @@ import { DrawCardModal } from "./DrawCardModal";
 import { EpidemicFlow } from "./EpidemicFlow";
 import { DiscardPile } from "./DiscardPile";
 import { RemovedCards } from "./RemovedCards";
+import { BoxSixCards } from "./BoxSixCards";
 import { NewGameDialog } from "./NewGameDialog";
 import { CityConfigModal } from "./CityConfigModal";
 import { getTotalCardsInDeck } from "../lib/deck";
@@ -22,6 +23,8 @@ interface GameControlsProps {
   onDrawCard: (cityId: string) => void;
   onEpidemic: (bottomCardCityId: string, cardsToRemove?: string[]) => void;
   onRemoveCard: (cityId: string) => void;
+  onBoxSixCard: (cityId: string) => void;
+  onReturnBoxSixCard: (cityId: string, destination: "discard" | "deck") => void;
   onUndo: () => void;
   onNewGame: () => void;
   onSaveCampaign: (config: CampaignConfig) => void;
@@ -37,6 +40,8 @@ export function GameControls({
   onDrawCard,
   onEpidemic,
   onRemoveCard,
+  onBoxSixCard,
+  onReturnBoxSixCard,
   onUndo,
   onNewGame,
   onSaveCampaign,
@@ -89,6 +94,18 @@ export function GameControls({
           (c) => c.id === lastAction.cityId
         );
         return `Undo: Removed ${city?.name ?? lastAction.cityId}`;
+      }
+      case "BOX_SIX_ADD": {
+        const city = campaignConfig.cities.find(
+          (c) => c.id === lastAction.cityId
+        );
+        return `Undo: Boxed ${city?.name ?? lastAction.cityId}`;
+      }
+      case "BOX_SIX_RETURN": {
+        const city = campaignConfig.cities.find(
+          (c) => c.id === lastAction.cityId
+        );
+        return `Undo: Returned ${city?.name ?? lastAction.cityId}`;
       }
       default:
         return "Undo";
@@ -143,6 +160,13 @@ export function GameControls({
         discardPile={gameState.discardPile}
         campaignConfig={campaignConfig}
         onRemoveCard={onRemoveCard}
+        onBoxSixCard={onBoxSixCard}
+      />
+
+      <BoxSixCards
+        boxSixCards={gameState.boxSixCards}
+        campaignConfig={campaignConfig}
+        onReturnCard={onReturnBoxSixCard}
       />
 
       <RemovedCards

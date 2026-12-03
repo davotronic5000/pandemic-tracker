@@ -3,6 +3,8 @@ import {
   drawCard,
   epidemic,
   removeCard,
+  addCardToBoxSix,
+  returnCardFromBoxSix,
   undoLastAction,
   calculateProbabilities,
   getSectionRemainingCount,
@@ -388,6 +390,125 @@ describe("calculateProbabilities", () => {
     const probs = calculateProbabilities(state, config);
     const aProb = probs.find((p) => p.cityId === "a")!;
     expect(aProb.probability).toBe(1);
+  });
+});
+
+describe("box six", () => {
+  it("moves a card from the discard pile into box six", () => {
+    let state = createInitialDeck(testConfig);
+    state = drawCard(state, "new-york");
+    expect(state.discardPile).toEqual(["new-york"]);
+
+    state = addCardToBoxSix(state, "new-york");
+    expect(state.discardPile).toHaveLength(0);
+    expect(state.boxSixCards).toEqual(["new-york"]);
+  });
+
+  it("does nothing if the card isn't in the discard pile", () => {
+    const state = createInitialDeck(testConfig);
+    const next = addCardToBoxSix(state, "new-york");
+    expect(next).toBe(state);
+  });
+
+  it("excludes boxed cards from drawable cities and probabilities", () => {
+    let state = createInitialDeck(testConfig);
+    // Remove all new-york cards from the deck into the discard pile, then box them.
+    state = drawCard(state, "new-york");
+    state = drawCard(state, "new-york");
+    state = drawCard(state, "new-york");
+    state = addCardToBoxSix(state, "new-york");
+    state = addCardToBoxSix(state, "new-york");
+    state = addCardToBoxSix(state, "new-york");
+
+    expect(state.boxSixCards).toHaveLength(3);
+    expect(getDrawableCities(state)).not.toContain("new-york");
+
+    const probs = calculateProbabilities(state, testConfig);
+    const nyProb = probs.find((p) => p.cityId === "new-york")!;
+    expect(nyProb.probability).toBe(0);
+    expect(nyProb.totalCardsInDeck).toBe(0);
+    expect(nyProb.cardsInDiscard).toBe(0);
+  });
+
+  it("returns a boxed card to the discard pile", () => {
+    let state = createInitialDeck(testConfig);
+    state = drawCard(state, "new-york");
+    state = addCardToBoxSix(state, "new-york");
+
+    state = returnCardFromBoxSix(state, "new-york", "discard");
+    expect(state.boxSixCards).toHaveLength(0);
+    expect(state.discardPile).toEqual(["new-york"]);
+  });
+
+  it("returns a boxed card into the deck as a new top section", () => {
+    let state = createInitialDeck(testConfig);
+    const sectionCountBefore = state.sections.length;
+    state = drawCard(state, "new-york");
+    state = addCardToBoxSix(state, "new-york");
+
+    state = returnCardFromBoxSix(state, "new-york", "deck");
+    expect(state.boxSixCards).toHaveLength(0);
+    expect(getTotalCardsInDeck(state)).toBe(27);
+    expect(getDrawableCities(state)).toContain("new-york");
+    expect(state.sections).toHaveLength(sectionCountBefore);
+  });
+
+  it("does nothing if the card isn't in box six", () => {
+    const state = createInitialDeck(testConfig);
+    const next = returnCardFromBoxSix(state, "new-york", "deck");
+    expect(next).toBe(state);
+  });
+
+  it("undoes adding a card to box six", () => {
+    let state = createInitialDeck(testConfig);
+    state = drawCard(state, "new-york");
+    state = addCardToBoxSix(state, "new-york");
+
+    state = undoLastAction(state);
+    expect(state.boxSixCards).toHaveLength(0);
+    expect(state.discardPile).toEqual(["new-york"]);
+  });
+
+  it("undoes returning a card to the discard pile", () => {
+    let state = createInitialDeck(testConfig);
+    state = drawCard(state, "new-york");
+    state = addCardToBoxSix(state, "new-york");
+    state = returnCardFromBoxSix(state, "new-york", "discard");
+
+    state = undoLastAction(state);
+    expect(state.discardPile).toHaveLength(0);
+    expect(state.boxSixCards).toEqual(["new-york"]);
+  });
+
+  it("undoes returning a card to the deck", () => {
+    let state = createInitialDeck(testConfig);
+    const sectionCountBefore = state.sections.length;
+    state = drawCard(state, "new-york");
+    state = addCardToBoxSix(state, "new-york");
+    state = returnCardFromBoxSix(state, "new-york", "deck");
+
+    state = undoLastAction(state);
+    expect(state.boxSixCards).toEqual(["new-york"]);
+    expect(state.sections).toHaveLength(sectionCountBefore);
+    expect(getTotalCardsInDeck(state)).toBe(26);
+  });
+
+  it("undoes a deck return that created a brand new section", () => {
+    const config: CampaignConfig = {
+      cities: [{ id: "a", name: "A", color: "blue" }],
+      cardsPerCity: { a: 1 },
+    };
+    let state = createInitialDeck(config);
+    state = drawCard(state, "a");
+    state = addCardToBoxSix(state, "a");
+    expect(state.sections).toHaveLength(0);
+
+    state = returnCardFromBoxSix(state, "a", "deck");
+    expect(state.sections).toHaveLength(1);
+
+    state = undoLastAction(state);
+    expect(state.sections).toHaveLength(0);
+    expect(state.boxSixCards).toEqual(["a"]);
   });
 });
 

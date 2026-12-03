@@ -7,6 +7,8 @@ import {
   drawCard,
   epidemic,
   removeCard,
+  addCardToBoxSix,
+  returnCardFromBoxSix,
   undoLastAction,
   calculateProbabilities,
   getTotalCardsInDeck,
@@ -70,6 +72,20 @@ export function useGameState() {
     [setGameState]
   );
 
+  const handleBoxSixCard = useCallback(
+    (cityId: string) => {
+      setGameState((prev) => addCardToBoxSix(prev, cityId));
+    },
+    [setGameState]
+  );
+
+  const handleReturnBoxSixCard = useCallback(
+    (cityId: string, destination: "discard" | "deck") => {
+      setGameState((prev) => returnCardFromBoxSix(prev, cityId, destination));
+    },
+    [setGameState]
+  );
+
   const handleUndo = useCallback(() => {
     setGameState((prev) => undoLastAction(prev));
   }, [setGameState]);
@@ -95,6 +111,8 @@ export function useGameState() {
     drawCard: handleDrawCard,
     triggerEpidemic: handleEpidemic,
     removeCard: handleRemoveCard,
+    boxSixCard: handleBoxSixCard,
+    returnBoxSixCard: handleReturnBoxSixCard,
     undo: handleUndo,
     newGame: handleNewGame,
     canUndo,
