@@ -48,6 +48,10 @@ export const COLOR_CONFIG: Record<
 
 export const COLOR_ORDER: CityColor[] = ["blue", "yellow", "black", "red"];
 
+export const HOLLOW_MEN_ID = "hollow-men-gather";
+export const HOLLOW_MEN_NAME = "Hollow Men Gather";
+export const HOLLOW_MEN_CARD_COUNT = 4;
+
 export const STORAGE_KEY_GAME = "pandemic-tracker-game";
 export const STORAGE_KEY_CAMPAIGN = "pandemic-tracker-campaign";
 

@@ -11,8 +11,8 @@ import { BoxSixCards } from "./BoxSixCards";
 import { GameEndCards } from "./GameEndCards";
 import { NewGameDialog } from "./NewGameDialog";
 import { CityConfigModal } from "./CityConfigModal";
-import { getTotalCardsInDeck } from "../lib/deck";
-import { INITIAL_SETUP_DRAW_COUNT } from "../lib/constants";
+import { getEffectiveCities, getTotalCardsInDeck } from "../lib/deck";
+import { HOLLOW_MEN_ID, INITIAL_SETUP_DRAW_COUNT } from "../lib/constants";
 
 interface GameControlsProps {
   gameState: GameState;
@@ -25,7 +25,8 @@ interface GameControlsProps {
   onEpidemic: (
     bottomCardCityId: string,
     cardsToRemove?: string[],
-    forsakenBottomCityIds?: string[]
+    forsakenBottomCityIds?: string[],
+    hollowMenBottomDrawCount?: number
   ) => void;
   onRemoveCard: (cityId: string) => void;
   onForsakenDraw: (cityId: string) => void;
@@ -74,6 +75,11 @@ export function GameControls({
       return;
     }
     onDrawCard(cityId);
+    if (cityId === HOLLOW_MEN_ID) {
+      // Goes to the discard pile normally, but doesn't count towards this
+      // turn's draws — keep drawing until a city card turns up.
+      return;
+    }
     const newDrawn = cardsDrawnThisTurn + 1;
     if (newDrawn >= infectionRate) {
       setCardsDrawnThisTurn(0);
@@ -89,6 +95,9 @@ export function GameControls({
       return;
     }
     onDrawCard(cityId);
+    if (cityId === HOLLOW_MEN_ID) {
+      return;
+    }
     const newDrawn = initialSetupDrawn + 1;
     if (newDrawn >= INITIAL_SETUP_DRAW_COUNT) {
       setInitialSetupDrawn(0);
@@ -100,37 +109,28 @@ export function GameControls({
 
   const getUndoLabel = (): string => {
     if (!lastAction) return "Undo";
+    const effectiveCities = getEffectiveCities(campaignConfig);
     switch (lastAction.type) {
       case "DRAW_CARD": {
-        const city = campaignConfig.cities.find(
-          (c) => c.id === lastAction.cityId
-        );
+        const city = effectiveCities.find((c) => c.id === lastAction.cityId);
         return `Undo: Drew ${city?.name ?? lastAction.cityId}`;
       }
       case "EPIDEMIC":
         return "Undo: Epidemic";
       case "REMOVE_CARD": {
-        const city = campaignConfig.cities.find(
-          (c) => c.id === lastAction.cityId
-        );
+        const city = effectiveCities.find((c) => c.id === lastAction.cityId);
         return `Undo: Removed ${city?.name ?? lastAction.cityId}`;
       }
       case "BOX_SIX_ADD": {
-        const city = campaignConfig.cities.find(
-          (c) => c.id === lastAction.cityId
-        );
+        const city = effectiveCities.find((c) => c.id === lastAction.cityId);
         return `Undo: Boxed ${city?.name ?? lastAction.cityId}`;
       }
       case "BOX_SIX_RETURN": {
-        const city = campaignConfig.cities.find(
-          (c) => c.id === lastAction.cityId
-        );
+        const city = effectiveCities.find((c) => c.id === lastAction.cityId);
         return `Undo: Returned ${city?.name ?? lastAction.cityId}`;
       }
       case "FORSAKEN_DRAW": {
-        const city = campaignConfig.cities.find(
-          (c) => c.id === lastAction.cityId
-        );
+        const city = effectiveCities.find((c) => c.id === lastAction.cityId);
         return `Undo: Forsook ${city?.name ?? lastAction.cityId}`;
       }
       default:

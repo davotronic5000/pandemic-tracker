@@ -5,6 +5,7 @@ export interface CityDefinition {
   name: string;
   color: CityColor;
   forsaken?: boolean;
+  isHollowMen?: boolean;
 }
 
 export interface CityCardEntry {
@@ -41,6 +42,7 @@ export type GameAction =
       previousDiscardPile: string[];
       removedCardIds: string[];
       forsakenBottomCityIds?: string[];
+      hollowMenBottomDrawCount?: number;
     }
   | { type: "REMOVE_CARD"; cityId: string }
   | { type: "BOX_SIX_ADD"; cityId: string }
@@ -58,6 +60,7 @@ export interface CityProbability {
   name: string;
   color: CityColor;
   forsaken: boolean;
+  isHollowMen: boolean;
   totalCopies: number;
   totalCardsInDeck: number;
   cardsInDiscard: number;

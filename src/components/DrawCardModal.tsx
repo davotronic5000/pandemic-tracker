@@ -30,11 +30,17 @@ export function DrawCardModal({
 
   const latestById = new Map(probabilities.map((p) => [p.cityId, p]));
 
+  const orderedCities = cityOrder
+    .map((id) => latestById.get(id))
+    .filter((p): p is CityProbability => p !== undefined);
+
+  const hollowMen = orderedCities.find((p) => p.isHollowMen);
+
   const grouped = COLOR_ORDER.reduce(
     (acc, color) => {
-      const cities = cityOrder
-        .map((id) => latestById.get(id))
-        .filter((p): p is CityProbability => p !== undefined && p.color === color);
+      const cities = orderedCities.filter(
+        (p) => !p.isHollowMen && p.color === color
+      );
       if (cities.length > 0) acc[color] = cities;
       return acc;
     },
@@ -60,6 +66,35 @@ export function DrawCardModal({
         </div>
 
         <div className="flex-1 overflow-y-auto p-4">
+          {hollowMen && (
+            <div className="mb-4">
+              <h3 className="text-xs font-semibold uppercase tracking-wide mb-1 text-violet-700">
+                Hollow Men Gather
+              </h3>
+              <button
+                onClick={() => onDraw(hollowMen.cityId)}
+                disabled={hollowMen.totalCardsInDeck === 0}
+                className={`w-full flex items-center justify-between px-4 py-3 min-h-14 border-l-4 border-violet-500 bg-violet-100 rounded-r-lg mb-1 transition-colors ${
+                  hollowMen.totalCardsInDeck === 0
+                    ? "opacity-40 cursor-not-allowed"
+                    : "active:brightness-90"
+                }`}
+              >
+                <span className="font-medium text-violet-800">
+                  {hollowMen.name}
+                </span>
+                <div className="flex items-center gap-3">
+                  <span className="text-sm text-gray-500">
+                    {hollowMen.totalCardsInDeck} in deck
+                  </span>
+                  <span className="text-sm font-bold text-gray-700">
+                    {(hollowMen.probability * 100).toFixed(1)}%
+                  </span>
+                </div>
+              </button>
+            </div>
+          )}
+
           {COLOR_ORDER.filter((c) => grouped[c]).map((color) => {
             const config = COLOR_CONFIG[color];
             return (

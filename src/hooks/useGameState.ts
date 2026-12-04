@@ -71,14 +71,16 @@ export function useGameState() {
     (
       bottomCardCityId: string,
       cardsToRemove: string[] = [],
-      forsakenBottomCityIds: string[] = []
+      forsakenBottomCityIds: string[] = [],
+      hollowMenBottomDrawCount: number = 0
     ) => {
       setGameState((prev) =>
         epidemic(
           normalizeGameState(prev),
           bottomCardCityId,
           cardsToRemove,
-          forsakenBottomCityIds
+          forsakenBottomCityIds,
+          hollowMenBottomDrawCount
         )
       );
     },

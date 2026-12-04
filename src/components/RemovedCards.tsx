@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { CampaignConfig } from "../lib/types";
 import { COLOR_CONFIG } from "../lib/constants";
+import { getEffectiveCities } from "../lib/deck";
 
 interface RemovedCardsProps {
   removedCards: string[];
@@ -18,7 +19,7 @@ export function RemovedCards({
   if (removedCards.length === 0) return null;
 
   const cityLookup = Object.fromEntries(
-    campaignConfig.cities.map((c) => [c.id, c])
+    getEffectiveCities(campaignConfig).map((c) => [c.id, c])
   );
 
   return (

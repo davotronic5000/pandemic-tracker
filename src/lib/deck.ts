@@ -1,12 +1,31 @@
 import {
   CampaignConfig,
   CityCardEntry,
+  CityDefinition,
   CityProbability,
   DeckSection,
   GameAction,
   GameState,
 } from "./types";
-import { DEFAULT_CARDS_PER_CITY, getInfectionRate } from "./constants";
+import {
+  DEFAULT_CARDS_PER_CITY,
+  getInfectionRate,
+  HOLLOW_MEN_CARD_COUNT,
+  HOLLOW_MEN_ID,
+  HOLLOW_MEN_NAME,
+} from "./constants";
+
+export function getEffectiveCities(config: CampaignConfig): CityDefinition[] {
+  return [
+    ...config.cities,
+    {
+      id: HOLLOW_MEN_ID,
+      name: HOLLOW_MEN_NAME,
+      color: "black",
+      isHollowMen: true,
+    },
+  ];
+}
 
 export function normalizeGameState(state: GameState): GameState {
   if (state.boxSixCards && state.gameEndCards) return state;
@@ -39,6 +58,8 @@ export function createInitialDeck(
     }
   }
 
+  const discardPile = Array(HOLLOW_MEN_CARD_COUNT).fill(HOLLOW_MEN_ID);
+
   return {
     sections: [
       {
@@ -47,7 +68,7 @@ export function createInitialDeck(
         drawnFromHere: [],
       },
     ],
-    discardPile: [],
+    discardPile,
     removedCards: [],
     boxSixCards,
     gameEndCards: [],
@@ -158,7 +179,8 @@ export function epidemic(
   state: GameState,
   bottomCardCityId: string,
   cardsToRemove: string[] = [],
-  forsakenBottomCityIds: string[] = []
+  forsakenBottomCityIds: string[] = [],
+  hollowMenBottomDrawCount: number = 0
 ): GameState {
   const bottomSectionIndex = state.sections.length - 1;
   if (bottomSectionIndex < 0) return state;
@@ -172,6 +194,14 @@ export function epidemic(
     };
   }
 
+  for (let i = 0; i < hollowMenBottomDrawCount; i++) {
+    if (getCityCountInSection(bottomSection, HOLLOW_MEN_ID) === 0) return state;
+    bottomSection = {
+      ...bottomSection,
+      drawnFromHere: [...bottomSection.drawnFromHere, HOLLOW_MEN_ID],
+    };
+  }
+
   if (getCityCountInSection(bottomSection, bottomCardCityId) === 0) {
     return state;
   }
@@ -181,7 +211,14 @@ export function epidemic(
     drawnFromHere: [...bottomSection.drawnFromHere, bottomCardCityId],
   };
 
-  const discardWithBottom = [bottomCardCityId, ...state.discardPile];
+  const hollowMenDrawnCards = Array(hollowMenBottomDrawCount).fill(
+    HOLLOW_MEN_ID
+  );
+  const discardWithBottom = [
+    bottomCardCityId,
+    ...hollowMenDrawnCards,
+    ...state.discardPile,
+  ];
 
   const stillToRemove = [...cardsToRemove];
   const keptDiscard: string[] = [];
@@ -217,6 +254,7 @@ export function epidemic(
     previousDiscardPile: [...state.discardPile],
     removedCardIds,
     forsakenBottomCityIds,
+    hollowMenBottomDrawCount,
   };
 
   return {
@@ -439,9 +477,17 @@ export function undoLastAction(state: GameState): GameState {
         previousDiscardPile,
         removedCardIds,
         forsakenBottomCityIds = [],
+        hollowMenBottomDrawCount = 0,
       } = lastAction;
 
-      const allBottomDraws = [...forsakenBottomCityIds, bottomCardCityId];
+      const hollowMenDraws = Array(hollowMenBottomDrawCount).fill(
+        HOLLOW_MEN_ID
+      );
+      const allBottomDraws = [
+        ...forsakenBottomCityIds,
+        ...hollowMenDraws,
+        bottomCardCityId,
+      ];
 
       const newSections = state.sections
         .filter((s) => s.id !== newSectionId)
@@ -624,7 +670,7 @@ export function calculateProbabilities(
 ): CityProbability[] {
   const infectionRate = getInfectionRate(state.epidemicCount);
 
-  return config.cities.map((city) => {
+  return getEffectiveCities(config).map((city) => {
     const cardsBySection: { sectionIndex: number; count: number }[] = [];
     let totalCardsInDeck = 0;
     let firstSectionIndex: number | null = null;
@@ -665,7 +711,10 @@ export function calculateProbabilities(
       name: city.name,
       color: city.color,
       forsaken: city.forsaken ?? false,
-      totalCopies: config.cardsPerCity[city.id] ?? DEFAULT_CARDS_PER_CITY,
+      isHollowMen: city.isHollowMen ?? false,
+      totalCopies: city.isHollowMen
+        ? HOLLOW_MEN_CARD_COUNT
+        : config.cardsPerCity[city.id] ?? DEFAULT_CARDS_PER_CITY,
       totalCardsInDeck,
       cardsInDiscard,
       cardsRemoved,

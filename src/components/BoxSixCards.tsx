@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { CampaignConfig } from "../lib/types";
 import { COLOR_CONFIG } from "../lib/constants";
+import { getEffectiveCities } from "../lib/deck";
 
 interface BoxSixCardsProps {
   boxSixCards: string[];
@@ -20,7 +21,7 @@ export function BoxSixCards({
   if (boxSixCards.length === 0) return null;
 
   const cityLookup = Object.fromEntries(
-    campaignConfig.cities.map((c) => [c.id, c])
+    getEffectiveCities(campaignConfig).map((c) => [c.id, c])
   );
 
   return (

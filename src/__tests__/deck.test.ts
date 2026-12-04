@@ -15,9 +15,16 @@ import {
   getBottomSectionCitiesExcluding,
   getDrawableCities,
   getTotalCardsInDeck,
+  getEffectiveCities,
 } from "../lib/deck";
-import { getInfectionRate } from "../lib/constants";
-import { CampaignConfig } from "../lib/types";
+import {
+  getInfectionRate,
+  HOLLOW_MEN_CARD_COUNT,
+  HOLLOW_MEN_ID,
+} from "../lib/constants";
+import { CampaignConfig, GameState } from "../lib/types";
+
+const HOLLOW_MEN_SEED = Array(HOLLOW_MEN_CARD_COUNT).fill(HOLLOW_MEN_ID);
 
 const testConfig: CampaignConfig = {
   cities: [
@@ -51,7 +58,7 @@ describe("createInitialDeck", () => {
     expect(state.sections).toHaveLength(1);
     expect(state.sections[0].cards).toHaveLength(27);
     expect(state.sections[0].drawnFromHere).toHaveLength(0);
-    expect(state.discardPile).toHaveLength(0);
+    expect(state.discardPile).toEqual(HOLLOW_MEN_SEED);
     expect(state.removedCards).toHaveLength(0);
     expect(state.epidemicCount).toBe(0);
     expect(state.history).toHaveLength(0);
@@ -116,7 +123,7 @@ describe("drawCard", () => {
     const state = createInitialDeck(testConfig);
     const newState = drawCard(state, "new-york");
 
-    expect(newState.discardPile).toEqual(["new-york"]);
+    expect(newState.discardPile).toEqual(["new-york", ...HOLLOW_MEN_SEED]);
     expect(getCityCountInSection(newState.sections[0], "new-york")).toBe(2);
     expect(getSectionRemainingCount(newState.sections[0])).toBe(26);
   });
@@ -138,7 +145,7 @@ describe("drawCard", () => {
     state = drawCard(state, "only-city");
 
     expect(state.sections).toHaveLength(0);
-    expect(state.discardPile).toEqual(["only-city"]);
+    expect(state.discardPile).toEqual(["only-city", ...HOLLOW_MEN_SEED]);
   });
 
   it("returns unchanged state if city not in deck", () => {
@@ -220,7 +227,7 @@ describe("epidemic", () => {
     expect(state.removedCards).toEqual(["new-york"]);
     const topSection = state.sections[0];
     const topCityIds = topSection.cards.map((c) => c.cityId).sort();
-    expect(topCityIds).toEqual(["cairo", "london"]);
+    expect(topCityIds).toEqual(["cairo", "london", ...HOLLOW_MEN_SEED].sort());
   });
 
   it("can remove the newly drawn bottom card itself", () => {
@@ -232,7 +239,7 @@ describe("epidemic", () => {
     expect(state.removedCards).toEqual(["cairo"]);
     const topSection = state.sections[0];
     const topCityIds = topSection.cards.map((c) => c.cityId);
-    expect(topCityIds).toEqual(["new-york"]);
+    expect(topCityIds).toEqual(["new-york", ...HOLLOW_MEN_SEED]);
   });
 
   it("undo restores discard pile and removed cards", () => {
@@ -257,7 +264,7 @@ describe("removeCard", () => {
 
     state = removeCard(state, "new-york");
 
-    expect(state.discardPile).toHaveLength(0);
+    expect(state.discardPile).toEqual(HOLLOW_MEN_SEED);
     expect(state.removedCards).toEqual(["new-york"]);
   });
 
@@ -283,7 +290,7 @@ describe("undoLastAction", () => {
     state = drawCard(state, "new-york");
     state = undoLastAction(state);
 
-    expect(state.discardPile).toHaveLength(0);
+    expect(state.discardPile).toEqual(HOLLOW_MEN_SEED);
     expect(getSectionRemainingCount(state.sections[0])).toBe(27);
     expect(getCityCountInSection(state.sections[0], "new-york")).toBe(3);
     expect(state.history).toHaveLength(0);
@@ -405,17 +412,18 @@ describe("calculateProbabilities", () => {
 
     const probs = calculateProbabilities(state, testConfig);
 
-    // After epidemic: top section has 3 cards (new-york, london, cairo)
-    // Drawing 2 from 3 cards, P(new-york) = 1 - C(2,2)/C(3,2) = 1 - 1/3 = 2/3
+    // After epidemic: top section has 7 cards (new-york, london, cairo,
+    // and the 4 Hollow Men Gather cards swept in from the discard pile)
+    // Drawing 2 from 7 cards, P(new-york) = 1 - C(6,2)/C(7,2) = 1 - 15/21 = 2/7
     const nyProb = probs.find((p) => p.cityId === "new-york")!;
-    expect(nyProb.probability).toBeCloseTo(2 / 3, 10);
+    expect(nyProb.probability).toBeCloseTo(2 / 7, 10);
     expect(nyProb.sectionIndex).toBe(0);
 
     // Washington is NOT in the top section, it's in section 1 (original)
     const waProb = probs.find((p) => p.cityId === "washington")!;
     expect(waProb.sectionIndex).toBe(1);
     // P(washington) from top section = miss (no washington in top)
-    // But we only draw 2, and top has 3 cards, so we don't reach section 1
+    // But we only draw 2, and top has 7 cards, so we don't reach section 1
     expect(waProb.probability).toBe(0);
   });
 
@@ -432,23 +440,17 @@ describe("calculateProbabilities", () => {
     state = drawCard(state, "a");
     state = epidemic(state, "b");
 
-    // Top section: [a, b] (2 cards), bottom section: [a, b, b] minus drawn → [a, b] (wait, let's trace)
     // Initial: section0 = [a, a, b, b]
-    // Draw a: section0 = [a(drawn), a, b, b], discard = [a]
-    // Epidemic: bottom draw b from section0 → section0.drawnFromHere = [a, b]
-    //   remaining in section0 = [a, b]
-    //   discard becomes [b, a]
-    //   new top section = [b, a] (2 cards)
+    // Draw a: section0 = [a(drawn), a, b, b], discard = [a, ...4 Hollow Men]
+    // Epidemic: bottom draw b from section0 → remaining in section0 = [a, b]
+    //   new top section = [b, a, ...4 Hollow Men] (6 cards)
     //   section0 remaining = [a, b] (2 cards)
-    // infection rate = 2 (0 epidemics wait, now 1 epidemic)
-    // Draw 2 cards: top section has 2 cards, so all draws come from top
-    // P(a from top) = 1 - C(1,2)/C(2,2) = 1 - 0/1 = 1? No.
-    // C(2-1, 2) / C(2, 2) = C(1,2)/C(2,2) = 0/1 = 0
-    // P(miss a) = 0, P(a) = 1
-    // That's because we draw all 2 cards from a 2-card section that contains a
+    // infection rate = 2 (1 epidemic)
+    // Draw 2 cards from the 6-card top section (doesn't reach section0)
+    // P(miss a) = C(5,2)/C(6,2) = 10/15 = 2/3, P(a) = 1/3
     const probs = calculateProbabilities(state, config);
     const aProb = probs.find((p) => p.cityId === "a")!;
-    expect(aProb.probability).toBe(1);
+    expect(aProb.probability).toBeCloseTo(1 / 3, 10);
   });
 });
 
@@ -472,10 +474,10 @@ describe("box six", () => {
   it("moves a card from the discard pile into box six", () => {
     let state = createInitialDeck(testConfig);
     state = drawCard(state, "new-york");
-    expect(state.discardPile).toEqual(["new-york"]);
+    expect(state.discardPile).toEqual(["new-york", ...HOLLOW_MEN_SEED]);
 
     state = addCardToBoxSix(state, "new-york");
-    expect(state.discardPile).toHaveLength(0);
+    expect(state.discardPile).toEqual(HOLLOW_MEN_SEED);
     expect(state.boxSixCards).toEqual(["new-york"]);
   });
 
@@ -512,7 +514,7 @@ describe("box six", () => {
 
     state = returnCardFromBoxSix(state, "new-york", "discard");
     expect(state.boxSixCards).toHaveLength(0);
-    expect(state.discardPile).toEqual(["new-york"]);
+    expect(state.discardPile).toEqual(["new-york", ...HOLLOW_MEN_SEED]);
   });
 
   it("returns a boxed card into the deck as a new top section", () => {
@@ -541,7 +543,7 @@ describe("box six", () => {
 
     state = undoLastAction(state);
     expect(state.boxSixCards).toHaveLength(0);
-    expect(state.discardPile).toEqual(["new-york"]);
+    expect(state.discardPile).toEqual([...HOLLOW_MEN_SEED, "new-york"]);
   });
 
   it("undoes returning a card to the discard pile", () => {
@@ -551,7 +553,7 @@ describe("box six", () => {
     state = returnCardFromBoxSix(state, "new-york", "discard");
 
     state = undoLastAction(state);
-    expect(state.discardPile).toHaveLength(0);
+    expect(state.discardPile).toEqual(HOLLOW_MEN_SEED);
     expect(state.boxSixCards).toEqual(["new-york"]);
   });
 
@@ -609,7 +611,7 @@ describe("forsaken cities", () => {
     state = drawForsakenCard(state, "new-york");
 
     expect(state.gameEndCards).toEqual(["new-york"]);
-    expect(state.discardPile).toHaveLength(0);
+    expect(state.discardPile).toEqual(HOLLOW_MEN_SEED);
     expect(getTotalCardsInDeck(state)).toBe(26);
   });
 
@@ -678,6 +680,136 @@ describe("forsaken cities", () => {
 
     const normalized = normalizeGameState(oldSave as typeof state);
     expect(normalized.gameEndCards).toEqual([]);
+  });
+});
+
+describe("hollow men gather", () => {
+  it("getEffectiveCities appends a synthetic Hollow Men Gather entry", () => {
+    const effective = getEffectiveCities(testConfig);
+    expect(effective).toHaveLength(testConfig.cities.length + 1);
+
+    const hollowMen = effective.find((c) => c.id === HOLLOW_MEN_ID)!;
+    expect(hollowMen.isHollowMen).toBe(true);
+    expect(hollowMen.name).toBe("Hollow Men Gather");
+  });
+
+  it("seeds 4 Hollow Men Gather cards into the discard pile for every new game", () => {
+    const state = createInitialDeck(testConfig);
+    const hollowMenInDiscard = state.discardPile.filter(
+      (id) => id === HOLLOW_MEN_ID
+    );
+    expect(hollowMenInDiscard).toHaveLength(HOLLOW_MEN_CARD_COUNT);
+    // Not part of any deck section yet, so they don't inflate the deck count.
+    expect(getTotalCardsInDeck(state)).toBe(27);
+  });
+
+  it("includes a Hollow Men Gather entry in calculateProbabilities", () => {
+    const state = createInitialDeck(testConfig);
+    const probs = calculateProbabilities(state, testConfig);
+
+    const hollowMen = probs.find((p) => p.isHollowMen)!;
+    expect(hollowMen).toBeDefined();
+    expect(hollowMen.totalCopies).toBe(HOLLOW_MEN_CARD_COUNT);
+    // Sitting in the discard pile, not yet shuffled into any section.
+    expect(hollowMen.totalCardsInDeck).toBe(0);
+    expect(hollowMen.probability).toBe(0);
+  });
+
+  it("cascades Hollow Men bottom draws into the reshuffled discard pile, not the game end area", () => {
+    const state: GameState = {
+      sections: [
+        {
+          id: "bottom-section",
+          cards: [
+            { cityId: HOLLOW_MEN_ID },
+            { cityId: HOLLOW_MEN_ID },
+            { cityId: "cairo" },
+          ],
+          drawnFromHere: [],
+        },
+      ],
+      discardPile: [],
+      removedCards: [],
+      boxSixCards: [],
+      gameEndCards: [],
+      epidemicCount: 0,
+      history: [],
+    };
+
+    const next = epidemic(state, "cairo", [], [], 2);
+
+    expect(next.epidemicCount).toBe(1);
+    expect(next.gameEndCards).toHaveLength(0);
+    expect(next.discardPile).toHaveLength(0);
+
+    const topCityIds = next.sections[0].cards.map((c) => c.cityId).sort();
+    expect(topCityIds).toEqual(["cairo", HOLLOW_MEN_ID, HOLLOW_MEN_ID].sort());
+  });
+
+  it("undoes an epidemic with Hollow Men bottom draws", () => {
+    const state: GameState = {
+      sections: [
+        {
+          id: "bottom-section",
+          cards: [
+            { cityId: HOLLOW_MEN_ID },
+            { cityId: HOLLOW_MEN_ID },
+            { cityId: "cairo" },
+          ],
+          drawnFromHere: [],
+        },
+      ],
+      discardPile: [],
+      removedCards: [],
+      boxSixCards: [],
+      gameEndCards: [],
+      epidemicCount: 0,
+      history: [],
+    };
+
+    const afterEpidemic = epidemic(state, "cairo", [], [], 2);
+    const undone = undoLastAction(afterEpidemic);
+
+    expect(undone.epidemicCount).toBe(0);
+    expect(undone.discardPile).toEqual([]);
+    expect(getCityCountInSection(undone.sections[0], "cairo")).toBe(1);
+    expect(getCityCountInSection(undone.sections[0], HOLLOW_MEN_ID)).toBe(2);
+  });
+
+  it("cascades a mix of forsaken and Hollow Men bottom draws in one epidemic, and undoes cleanly", () => {
+    const state: GameState = {
+      sections: [
+        {
+          id: "bottom-section",
+          cards: [
+            { cityId: "cairo" },
+            { cityId: HOLLOW_MEN_ID },
+            { cityId: "washington" },
+          ],
+          drawnFromHere: [],
+        },
+      ],
+      discardPile: [],
+      removedCards: [],
+      boxSixCards: [],
+      gameEndCards: [],
+      epidemicCount: 0,
+      history: [],
+    };
+
+    const next = epidemic(state, "washington", [], ["cairo"], 1);
+
+    expect(next.gameEndCards).toEqual(["cairo"]);
+    expect(next.epidemicCount).toBe(1);
+    const topCityIds = next.sections[0].cards.map((c) => c.cityId).sort();
+    expect(topCityIds).toEqual(["washington", HOLLOW_MEN_ID].sort());
+
+    const undone = undoLastAction(next);
+    expect(undone.gameEndCards).toHaveLength(0);
+    expect(undone.epidemicCount).toBe(0);
+    expect(getCityCountInSection(undone.sections[0], "cairo")).toBe(1);
+    expect(getCityCountInSection(undone.sections[0], HOLLOW_MEN_ID)).toBe(1);
+    expect(getCityCountInSection(undone.sections[0], "washington")).toBe(1);
   });
 });
 

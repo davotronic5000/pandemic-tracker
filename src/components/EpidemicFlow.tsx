@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { GameState, CityColor } from "../lib/types";
-import { getBottomSectionCitiesExcluding } from "../lib/deck";
-import { COLOR_CONFIG, COLOR_ORDER } from "../lib/constants";
+import { getBottomSectionCitiesExcluding, getEffectiveCities } from "../lib/deck";
+import { COLOR_CONFIG, COLOR_ORDER, HOLLOW_MEN_ID } from "../lib/constants";
 import { CampaignConfig } from "../lib/types";
 
 interface EpidemicFlowProps {
@@ -12,9 +12,15 @@ interface EpidemicFlowProps {
   onEpidemic: (
     bottomCardCityId: string,
     cardsToRemove?: string[],
-    forsakenBottomCityIds?: string[]
+    forsakenBottomCityIds?: string[],
+    hollowMenBottomDrawCount?: number
   ) => void;
   onClose: () => void;
+}
+
+interface CascadeEntry {
+  cityId: string;
+  kind: "forsaken" | "hollow-men";
 }
 
 export function EpidemicFlow({
@@ -28,34 +34,47 @@ export function EpidemicFlow({
   const [removedIndices, setRemovedIndices] = useState<Set<number>>(
     new Set()
   );
-  const [forsakenBottomCityIds, setForsakenBottomCityIds] = useState<
-    string[]
-  >([]);
+  const [cascade, setCascade] = useState<CascadeEntry[]>([]);
 
+  const effectiveCities = getEffectiveCities(campaignConfig);
   const cityLookup = Object.fromEntries(
-    campaignConfig.cities.map((c) => [c.id, c])
+    effectiveCities.map((c) => [c.id, c])
   );
+
+  const cascadeCityIds = cascade.map((c) => c.cityId);
+  const forsakenBottomCityIds = cascade
+    .filter((c) => c.kind === "forsaken")
+    .map((c) => c.cityId);
+  const hollowMenBottomDrawCount = cascade.filter(
+    (c) => c.kind === "hollow-men"
+  ).length;
 
   const bottomCityIds = getBottomSectionCitiesExcluding(
     gameState,
-    forsakenBottomCityIds
+    cascadeCityIds
   );
-  const bottomCities = campaignConfig.cities.filter((c) =>
+  const bottomCities = effectiveCities.filter((c) =>
     bottomCityIds.includes(c.id)
   );
+  const bottomHollowMen = bottomCities.find((c) => c.isHollowMen);
+  const bottomRegularCities = bottomCities.filter((c) => !c.isHollowMen);
 
   const grouped = COLOR_ORDER.reduce(
     (acc, color) => {
-      const cities = bottomCities.filter((c) => c.color === color);
+      const cities = bottomRegularCities.filter((c) => c.color === color);
       if (cities.length > 0) acc[color] = cities;
       return acc;
     },
-    {} as Record<CityColor, typeof bottomCities>
+    {} as Record<CityColor, typeof bottomRegularCities>
   );
 
   const handleSelect = (cityId: string) => {
+    if (cityId === HOLLOW_MEN_ID) {
+      setCascade((prev) => [...prev, { cityId, kind: "hollow-men" }]);
+      return;
+    }
     if (cityLookup[cityId]?.forsaken) {
-      setForsakenBottomCityIds((prev) => [...prev, cityId]);
+      setCascade((prev) => [...prev, { cityId, kind: "forsaken" }]);
       return;
     }
     setSelectedCity(cityId);
@@ -63,8 +82,8 @@ export function EpidemicFlow({
     setStep("review");
   };
 
-  const handleUnforsake = (index: number) => {
-    setForsakenBottomCityIds((prev) => prev.filter((_, i) => i !== index));
+  const handleUndoCascade = (index: number) => {
+    setCascade((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleBack = () => {
@@ -86,7 +105,11 @@ export function EpidemicFlow({
   };
 
   const pileToShuffle = selectedCity
-    ? [selectedCity, ...gameState.discardPile]
+    ? [
+        selectedCity,
+        ...Array(hollowMenBottomDrawCount).fill(HOLLOW_MEN_ID),
+        ...gameState.discardPile,
+      ]
     : [];
 
   const handleConfirm = () => {
@@ -94,7 +117,12 @@ export function EpidemicFlow({
       const cardsToRemove = pileToShuffle.filter((_, i) =>
         removedIndices.has(i)
       );
-      onEpidemic(selectedCity, cardsToRemove, forsakenBottomCityIds);
+      onEpidemic(
+        selectedCity,
+        cardsToRemove,
+        forsakenBottomCityIds,
+        hollowMenBottomDrawCount
+      );
       onClose();
     }
   };
@@ -188,7 +216,7 @@ export function EpidemicFlow({
               ☣ Epidemic — Bottom Card
             </h2>
             <p className="text-sm text-gray-500">
-              {forsakenBottomCityIds.length > 0
+              {cascade.length > 0
                 ? "Select the next card drawn from the bottom of the infection deck"
                 : "Select the card drawn from the bottom of the infection deck"}
             </p>
@@ -201,25 +229,40 @@ export function EpidemicFlow({
           </button>
         </div>
 
-        {forsakenBottomCityIds.length > 0 && (
+        {cascade.length > 0 && (
           <div className="px-4 pt-3 flex flex-col gap-1">
-            <p className="text-xs text-purple-700">
-              Forsaken — set aside to the Game End Area, drawing again:
-            </p>
-            {forsakenBottomCityIds.map((cityId, index) => {
-              const city = cityLookup[cityId];
+            {cascade.map((entry, index) => {
+              if (entry.kind === "hollow-men") {
+                return (
+                  <div
+                    key={`${entry.cityId}-${index}`}
+                    className="flex items-center justify-between px-3 py-1.5 border-l-4 border-violet-500 bg-violet-50 rounded-r-lg"
+                  >
+                    <span className="text-sm text-violet-800">
+                      Hollow Men Gather — doesn&apos;t count, drawing again
+                    </span>
+                    <button
+                      onClick={() => handleUndoCascade(index)}
+                      className="text-xs px-2 py-1 rounded bg-gray-200 text-gray-700 active:bg-gray-300"
+                    >
+                      Undo
+                    </button>
+                  </div>
+                );
+              }
+              const city = cityLookup[entry.cityId];
               if (!city) return null;
               const config = COLOR_CONFIG[city.color];
               return (
                 <div
-                  key={`${cityId}-${index}`}
+                  key={`${entry.cityId}-${index}`}
                   className={`flex items-center justify-between px-3 py-1.5 border-l-4 ${config.border} bg-purple-50 rounded-r-lg`}
                 >
                   <span className={`text-sm ${config.text}`}>
-                    {city.name}
+                    {city.name} — forsaken, set aside, drawing again
                   </span>
                   <button
-                    onClick={() => handleUnforsake(index)}
+                    onClick={() => handleUndoCascade(index)}
                     className="text-xs px-2 py-1 rounded bg-gray-200 text-gray-700 active:bg-gray-300"
                   >
                     Undo
@@ -231,6 +274,22 @@ export function EpidemicFlow({
         )}
 
         <div className="flex-1 overflow-y-auto p-4">
+          {bottomHollowMen && (
+            <div className="mb-4">
+              <h3 className="text-xs font-semibold uppercase tracking-wide mb-1 text-violet-700">
+                Hollow Men Gather
+              </h3>
+              <button
+                onClick={() => handleSelect(bottomHollowMen.id)}
+                className="w-full flex items-center justify-between px-4 py-3 min-h-14 border-l-4 border-violet-500 bg-violet-100 rounded-r-lg mb-1 active:brightness-90 transition-colors"
+              >
+                <span className="font-medium text-violet-800">
+                  {bottomHollowMen.name}
+                </span>
+              </button>
+            </div>
+          )}
+
           {COLOR_ORDER.filter((c) => grouped[c]).map((color) => {
             const config = COLOR_CONFIG[color];
             return (
